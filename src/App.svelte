@@ -1,207 +1,157 @@
 <script lang="ts">
 	import './app.css';
 	import { localStore } from './lib/localStore.svelte';
-	import { subjectsByYear, plansByYear, type Requirement, type Subject } from './lib/subjects';
+	import {
+		subjects,
+		YEARS,
+		defaultPlans,
+		defaultStatuses,
+		type PlanName,
+		type Requirement,
+		type Rule,
+		type Status,
+		type Subject
+	} from './lib/subjects';
 	import * as htmlToImage from 'html-to-image';
 	import { tick } from 'svelte';
 
-	const subjects = localStore('subjects', subjectsByYear);
-	const plans = localStore('plans', plansByYear);
+	const LINKS = {
+		plan: 'https://faud.unc.edu.ar/wp-content/blogs.dir/3/files/sites/3/ANEXO-I-IF-2026-00662846-UNC-CPCFAUD.pdf',
+		equivalencias:
+			'https://digesto.unc.edu.ar/bitstream/handle/123456789/644816/IF-2026-00816556-UNC-SA%23FAUD.pdf?sequence=2&isAllowed=y',
+		correlatividades:
+			'https://digesto.unc.edu.ar/bitstream/handle/123456789/646268/IF-2026-00897980-UNC-SA%23FAUD.pdf?sequence=2&isAllowed=y',
+		feedback: 'https://forms.gle/ZECrjGEngpm9F2yN6'
+	};
+
+	const statuses = localStore<Record<number, Status>>('statuses', defaultStatuses());
+	const plans = localStore<Record<number, PlanName>>('plans', { ...defaultPlans });
 
 	let modalVisible = $state(false);
 
+	const byId = new Map(subjects.map((s) => [s.id, s]));
+
+	const statusOf = (id: number): Status => statuses.value[id] ?? 'normal';
+
 	const reset = () => {
-		subjects.value = subjectsByYear;
-		plans.value = { 1: 2025, 2: 2025, 3: 2025, 4: 2025 };
+		statuses.value = defaultStatuses();
+		plans.value = { ...defaultPlans };
 	};
 
-	function toggleStatus(year: number, id: number) {
-		const list = subjects.value?.[year] ?? [];
-		const subject = list.find((s) => s.id === id);
-		if (!subject) return;
-
-		subject.status =
-			subject.status === 'normal'
-				? 'regular'
-				: subject.status === 'regular'
-					? 'approved'
-					: 'normal';
-
-		subjects.value = { ...subjects.value };
+	function toggleStatus(id: number) {
+		const current = statusOf(id);
+		const next: Status =
+			current === 'normal' ? 'regular' : current === 'regular' ? 'approved' : 'normal';
+		statuses.value = { ...statuses.value, [id]: next };
 	}
 
-	function hasRequiredStatus(subjects: Subject[], requirement: Requirement): boolean {
-		const target = subjects.find((s) => s.id === requirement.subjectId);
-		if (!target) return false;
-
-		// If required is "regular", either "regular" or "approved" are acceptable.
-		if (requirement.requiredStatus === 'regular') {
-			return target.status === 'regular' || target.status === 'approved';
-		}
-		// If required is "approved", must be approved.
-		return target.status === 'approved';
-	}
-
-	type LevelCheck = {
-		ok: boolean;
-		reason?: string;
-	};
-
-	const historiaYAnalisisId = 6;
-	const representacionAvanzadaId = 12;
-
-	function meetsLevelRequirements(level: number, allSubjects: Subject[]): LevelCheck {
-		const byLevel = (lvl: number) => allSubjects.filter((s) => s.year === lvl);
-		const libres = (subs: Subject[]) => subs.filter((s) => s.status === 'normal');
-		const regulars = (subs: Subject[]) => subs.filter((s) => s.status === 'regular');
-		const aproved = (subs: Subject[]) => subs.filter((s) => s.status === 'approved');
-
-		switch (level) {
-			// Nivel I: no restrictions
-			case 1:
-				return { ok: true };
-
-			// Nivel II:
-			// - All first semester subjects approved minus one libre
-			// - Max 2 libres in second semester
-			case 2: {
-				const level1 = byLevel(1);
-				const firstSem = level1.filter((s) => s.semester === 1);
-				const secondSem = level1.filter((s) => s.semester === 2);
-
-				const firstSemOk = aproved(firstSem).length >= firstSem.length - 1;
-				const secondSemLibres = libres(secondSem).length;
-
-				if (!firstSemOk) {
-					return {
-						ok: false,
-						reason: 'Máx. 1 materia libre del 1º semestre y el resto aprobadas (Nivel I)'
-					};
-				}
-				if (secondSemLibres > 2) {
-					return {
-						ok: false,
-						reason: 'Máx. 2 materias libres del 2º semestre (Nivel I)'
-					};
-				}
-
-				return { ok: true };
-			}
-
-			// Nivel III:
-			// - Nivel I: aprobado todo menos 2 regulares (o Historia en libre y otra en regular)
-			// - Nivel II: regularizadas o aprobadas todas menos 3
-			case 3: {
-				const level1 = byLevel(1);
-				const level2 = byLevel(2);
-
-				const historia = level1.find((s) => s.id === historiaYAnalisisId);
-				const otherLevel1 = level1.filter((s) => s.id !== historiaYAnalisisId);
-
-				const historiaLibre = historia?.status === 'normal';
-				const otherLibres = libres(otherLevel1).length;
-				const otherRegulars = regulars(otherLevel1).length;
-
-				const level1Ok =
-					(historiaLibre && otherLibres <= 1 && otherRegulars <= 1) ||
-					(!historiaLibre && otherLibres <= 2);
-
-				if (!level1Ok) {
-					return {
-						ok: false,
-						reason:
-							'Debe aprobar todo el Nivel 1 menos 2 materias (o Historia libre y otra regular)'
-					};
-				}
-
-				const level2Libres = libres(level2).length;
-				if (level2Libres > 3) {
-					return { ok: false, reason: 'Máx. 3 materias libres del Nivel II' };
-				}
-
-				return { ok: true };
-			}
-
-			// Nivel IV:
-			// - Nivel I y II aprobados (excepto Representación Avanzada libre e Historia regular)
-			// - Nivel III: hasta 3 libres
-			case 4: {
-				const level1 = byLevel(1);
-				const level2 = byLevel(2);
-				const level3 = byLevel(3);
-				const historia = level1.find((s) => s.id === historiaYAnalisisId);
-				const historiaLibre = historia?.status === 'normal';
-
-				const all12 = [...level1, ...level2];
-				const others12 = all12.filter(
-					(s) => s.id !== representacionAvanzadaId && s.id !== historiaYAnalisisId
-				);
-
-				const all12Approved = others12.every((s) => s.status === 'approved');
-				const level12Ok = all12Approved && !historiaLibre;
-
-				if (!level12Ok) {
-					return {
-						ok: false,
-						reason:
-							'Debe aprobar todas las materias de los Niveles I y II (excepto Rep. Avanzada libre e Historia regular)'
-					};
-				}
-
-				const level3Libres = libres(level3).length;
-				if (level3Libres > 3) {
-					return { ok: false, reason: 'Puede tener hasta 3 materias libres del Nivel III' };
-				}
-
-				return { ok: true };
-			}
-
-			default:
-				return { ok: false, reason: 'Nivel no reconocido' };
-		}
-	}
-
-	function canEnroll(subject: Subject, allSubjects: Subject[]): boolean {
-		return subject.requiredToEnroll.every((req) => hasRequiredStatus(allSubjects, req));
-	}
-
-	function canApprove(subject: Subject, allSubjects: Subject[]): boolean {
-		return subject.requiredToApprove.every((req) => hasRequiredStatus(allSubjects, req));
-	}
-
-	type DisabledResult = {
-		disabled: boolean;
-		reason?: string;
-	};
-
-	function isDisabled(subject: Subject, allSubjects: Subject[]): DisabledResult {
-		const levelCheck = meetsLevelRequirements(subject.year, allSubjects);
-		if (!levelCheck.ok) {
-			return { disabled: true, reason: levelCheck.reason };
-		}
-
-		if (subject.status === 'normal' && !canEnroll(subject, allSubjects)) {
-			return { disabled: true, reason: 'Faltan correlativas para cursar' };
-		}
-
-		if (subject.status === 'regular' && !canApprove(subject, allSubjects)) {
-			return { disabled: true, reason: 'Faltan correlativas para aprobar' };
-		}
-
-		return { disabled: false };
+	function approveYear(year: number) {
+		const next = { ...statuses.value };
+		subjects.filter((s) => s.year <= year).forEach((s) => (next[s.id] = 'approved'));
+		statuses.value = next;
 	}
 
 	function togglePlan(year: number) {
-		const newPlan = plans.value?.[year] === 2025 ? 1989 : 2025;
-		plans.value = { ...plans.value, [year]: newPlan };
+		plans.value = { ...plans.value, [year]: plans.value[year] === 2007 ? 2026 : 2007 };
 	}
+
+	// ───────── Correlatividades ─────────
+
+	const meets = (status: Status, required: Requirement['requiredStatus']) =>
+		required === 'regular' ? status !== 'normal' : status === 'approved';
+
+	const SMALL_WORDS = new Set(['de', 'la', 'las', 'el', 'y', 'a', 'al', 'en', 'del', 'e', 'o']);
+	function prettyName(name: string) {
+		return name
+			.toLowerCase()
+			.split(' ')
+			.map((w, i) => (i > 0 && SMALL_WORDS.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+			.join(' ')
+			.replace(/\bIi\b/g, 'II')
+			.replace(/\bIii\b/g, 'III')
+			.replace(/\bIv\b/g, 'IV');
+	}
+
+	const label = (r: Requirement['requiredStatus']) => (r === 'regular' ? '(R)' : '(A)');
+
+	function checkRule(rule: Rule, subject: Subject, requirements: Requirement[]): string | null {
+		const required = rule.requiredStatus;
+		switch (rule.type) {
+			case 'minInYear': {
+				const excluded = new Set([subject.id, ...requirements.map((r) => r.subjectId)]);
+				const pool = subjects.filter((s) => s.year === rule.year && !excluded.has(s.id));
+				const ok = pool.filter((s) => meets(statusOf(s.id), required)).length;
+				return ok >= rule.count
+					? null
+					: `${rule.count} materias de ${rule.year}º año ${label(required)} (tenés ${ok})`;
+			}
+			case 'allInYears': {
+				const pending = subjects.filter(
+					(s) => rule.years.includes(s.year) && s.id !== subject.id && !meets(statusOf(s.id), required)
+				).length;
+				const years = rule.years.map((y) => `${y}º`).join(', ').replace(/, (?=[^,]*$)/, ' y ');
+				return pending === 0
+					? null
+					: `todas las materias de ${years} año ${label(required)} (faltan ${pending})`;
+			}
+			case 'allOthers': {
+				const pending = subjects.filter(
+					(s) => s.id !== subject.id && !meets(statusOf(s.id), required)
+				).length;
+				return pending === 0
+					? null
+					: `todas las materias de la carrera ${label(required)} (faltan ${pending})`;
+			}
+		}
+	}
+
+	function missing(subject: Subject, requirements: Requirement[], rules: Rule[] = []): string[] {
+		const out = requirements
+			.filter((r) => !meets(statusOf(r.subjectId), r.requiredStatus))
+			.map((r) => `${prettyName(byId.get(r.subjectId)?.name ?? '?')} ${label(r.requiredStatus)}`);
+		for (const rule of rules) {
+			const msg = checkRule(rule, subject, requirements);
+			if (msg) out.push(msg);
+		}
+		return out;
+	}
+
+	type DisabledResult = { disabled: boolean; reason?: string };
+
+	function isDisabled(subject: Subject): DisabledResult {
+		const status = statusOf(subject.id);
+		if (status === 'normal') {
+			const m = missing(subject, subject.requiredToEnroll, subject.enrollRules);
+			if (m.length) return { disabled: true, reason: `Para cursar falta: ${m.join(', ')}` };
+		}
+		if (status === 'regular') {
+			const m = missing(subject, subject.requiredToApprove, subject.approveRules);
+			if (m.length) return { disabled: true, reason: `Para aprobar falta: ${m.join(', ')}` };
+		}
+		return { disabled: false };
+	}
+
+	// ───────── Vista ─────────
+
+	const yearLabel = ['', 'Primer', 'Segundo', 'Tercer', 'Cuarto', 'Quinto'];
+
+	function displayName(subject: Subject, plan: PlanName) {
+		if (plan === 2007) return subject.oldName ?? subject.name;
+		return subject.name;
+	}
+
+	const regimenLabel: Record<Subject['regimen'], string> = {
+		SEMESTRAL: 'Semestral',
+		ANUAL: 'Anual',
+		BIMESTRAL: 'Bimestral',
+		MENSUAL: 'Mensual'
+	};
 
 	async function exportAsImage() {
 		const node = document.getElementById('print-area');
 		if (!node) return;
 
 		document.body.classList.add('export-mode');
-
 		await tick();
 
 		try {
@@ -212,9 +162,8 @@
 				quality: 1,
 				pixelRatio: 2
 			});
-
 			const link = document.createElement('a');
-			link.download = 'Correlativas-Diseño-Industrial-FAUD.png';
+			link.download = 'Correlativas-Arquitectura-FAUD.png';
 			link.href = dataUrl;
 			link.click();
 		} catch (err) {
@@ -225,131 +174,87 @@
 		}
 	}
 
-	function approveYear(year: number) {
-		for (let y = 1; y < year; y++) {
-			const prevList = subjects.value?.[y] ?? [];
-			prevList.forEach((subject) => {
-				subject.status = 'approved';
-			});
-		}
-		const list = subjects.value?.[year] ?? [];
-		list.forEach((subject) => {
-			subject.status = 'approved';
-		});
-		subjects.value = { ...subjects.value };
-	}
+	const open = (url: string) => window.open(url, '_blank');
 </script>
+
+{#snippet card(subject: Subject, plan: PlanName)}
+	{@const { disabled, reason } = isDisabled(subject)}
+	{@const status = statusOf(subject.id)}
+	{@const noEquivalent = plan === 2007 && !subject.oldName}
+	<button
+		onclick={() => toggleStatus(subject.id)}
+		{disabled}
+		title={reason ?? ''}
+		class="w-full h-full font-bold p-2 rounded text-gray-700 text-xs border-2 text-left hyphens-auto break-words hover:opacity-75 shadow-lg shadow-black/20 flex flex-col gap-1"
+		class:bg-red-200={disabled}
+		class:border-red-500={disabled}
+		class:bg-green-200={!disabled && status === 'approved'}
+		class:border-green-500={!disabled && status === 'approved'}
+		class:bg-yellow-200={!disabled && status === 'regular'}
+		class:border-yellow-500={!disabled && status === 'regular'}
+		class:bg-blue-200={!disabled && status === 'normal'}
+		class:border-blue-500={!disabled && status === 'normal'}
+	>
+		<span>{displayName(subject, plan)}</span>
+		{#if noEquivalent}
+			<span class="block text-[10px] font-normal italic text-gray-600">
+				Sin equivalente directo en el Plan 2007
+			</span>
+		{/if}
+		<span class="block text-[10px] font-normal text-gray-600">
+			{regimenLabel[subject.regimen]} · {subject.creditos} CRE{#if subject.flexible}
+				· 4º ó 5º año{/if}
+		</span>
+		{#if disabled && reason}
+			<span class="block text-[10px] font-semibold text-red-900">❗️ {reason}</span>
+		{/if}
+	</button>
+{/snippet}
 
 <main id="print-area" class="bg-white w-full flex flex-col items-center min-h-dvh pb-8">
 	<div class="w-full flex items-center justify-center h-fit bg-[#224567] mb-4 p-4">
 		<img src="logo-simulador-correlativas.png" alt="Logo FAUD" class="w-auto max-h-10 md:h-10" />
 	</div>
 
-	<div class="flex flex-col items-center mb-4 md:mb-8 mt-4 text-gray-700">
+	<div class="flex flex-col items-center mb-4 md:mb-8 mt-4 px-4 text-gray-700">
 		<h1 class="text-xl md:text-3xl font-bold mb-2">
-			Simulador de Correlatividades para Diseño Industrial - FAUD
+			Simulador de Correlatividades para Arquitectura - FAUD
 		</h1>
 		<p class="text-sm md:text-base text-gray-700">
-			Simulá tu situación académica y despejá todas las dudas!<br />
-			Cambiá el estado de las materias <b>haciendo click</b> en ellas. Alterná el plan de estudios
-			con el <b>botón correspondiente</b>.<br />
+			Simulá tu situación académica en el <b>Plan de Estudios 2026</b> y despejá todas las dudas!<br
+			/>
+			Cambiá el estado de las materias <b>haciendo click</b> en ellas. Con el botón
+			<b>"Plan"</b> de cada año podés ver la materia equivalente del Plan 2007.<br />
 			Podés completar cada año automáticamente con el botón <b>"Aprobar Año"</b>.
 		</p>
 	</div>
-	<div
-		class="flex flex-col items-center justify-center md:justify-between gap-4 mb-2 md:mb-4"
-	>
-		<div class="flex items-center justify-center gap-2 md:gap-4">
+
+	<div class="flex flex-col items-center justify-center md:justify-between gap-4 mb-2 md:mb-4">
+		<div class="flex flex-wrap items-center justify-center gap-2 md:gap-4">
 			<button
-				onclick={() => {
-					window.open(
-						'https://faud.unc.edu.ar/wp-content/blogs.dir/3/files/sites/3/IF-2025-00740914-UNC-SAFAUD-1.pdf',
-						'_blank'
-					);
-				}}
+				onclick={() => open(LINKS.equivalencias)}
 				class="print-hide whitespace-nowrap text-sm px-4 py-2 text-white bg-[#224567] rounded hover:opacity-75"
 			>
 				⚖️ <span class="hidden lg:inline">Equivalencias</span>
 			</button>
 			<button
-				onclick={() => {
-					window.open(
-						'https://faud.unc.edu.ar/coordinacion-de-proyeccion-curricular/diseno-industrial-plan-de-estudios1/',
-						'_blank'
-					);
-				}}
+				onclick={() => open(LINKS.correlatividades)}
 				class="print-hide whitespace-nowrap text-sm px-4 py-2 text-white bg-[#224567] rounded hover:opacity-75"
 			>
-				🔎 <span class="hidden lg:inline">Más info</span>
+				🔗 <span class="hidden lg:inline">Correlatividades</span>
 			</button>
-
 			<button
-				onclick={() => {
-					modalVisible = true;
-				}}
+				onclick={() => open(LINKS.plan)}
+				class="print-hide whitespace-nowrap text-sm px-4 py-2 text-white bg-[#224567] rounded hover:opacity-75"
+			>
+				🔎 <span class="hidden lg:inline">Plan 2026</span>
+			</button>
+			<button
+				onclick={() => (modalVisible = true)}
 				class="print-hide whitespace-nowrap text-sm px-4 py-2 text-white bg-[#224567] rounded hover:opacity-75"
 			>
 				ℹ️ <span class="hidden lg:inline">Normas</span>
 			</button>
-
-			<!-- Modal -->
-			{#if modalVisible}
-				<div
-					class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center"
-					role="dialog"
-					aria-modal="true"
-					aria-labelledby="modal-title"
-					onclick={() => (modalVisible = false)}
-					onkeydown={(e: KeyboardEvent) => {
-						if (e.key === 'Escape' || e.key === ' ') {
-							e.preventDefault();
-							modalVisible = false;
-						}
-					}}
-					tabindex="0"
-				>
-					<div
-						role="button"
-						tabindex="0"
-						class="bg-white p-6 rounded-lg shadow-lg max-w-md w-[90%] text-gray-600 text-start"
-						onclick={(e) => e.stopPropagation()}
-						onkeydown={(e: KeyboardEvent) => e.stopPropagation()}
-					>
-						<h2 id="modal-title" class="font-bold text-center text-lg mb-2">
-							Condiciones de acceso al Nivel
-						</h2>
-						<p class="text-sm mb-2">
-							La comunidad estudiantil de la Licenciatura en Diseño Industrial podrá cursar hasta 6
-							asignaturas en simultáneo del plan 2025 por período lectivo. Además, para acceder al
-							cursado, se deben cumplir las siguientes condiciones dependiendo del semestre, el
-							nivel y el ciclo de la carrera en el que se encuentre:
-						</p>
-						<ul class="list-disc pl-5 space-y-1 text-start text-sm">
-							<li><strong>Nivel I:</strong> No hay restricciones.</li>
-							<li>
-								<strong>Nivel II:</strong> Todas las materias del primer semestre aprobadas (menos una
-								libre); máximo 2 libres en el segundo semestre.
-							</li>
-							<li>
-								<strong>Nivel III:</strong> Aprobadas todas del Nivel 1 menos 2 regulares (o Historia
-								libre y otra regular); Nivel II máximo 3 libres.
-							</li>
-							<li>
-								<strong>Nivel IV:</strong> Niveles I y II aprobados (excepto Historia regular y Representación
-								Avanzada libre); hasta 3 libres en Nivel III.
-							</li>
-						</ul>
-						<div class="mt-4 flex justify-end">
-							<button
-								onclick={() => (modalVisible = false)}
-								class="px-4 py-2 bg-[#224567] text-white rounded hover:opacity-75"
-							>
-								Cerrar
-							</button>
-						</div>
-					</div>
-				</div>
-			{/if}
 			<button
 				onclick={reset}
 				class="print-hide whitespace-nowrap text-sm px-4 py-2 text-white bg-[#224567] rounded hover:opacity-75"
@@ -363,93 +268,104 @@
 				🖨️ <span class="hidden lg:inline">Exportar</span>
 			</button>
 			<button
-				onclick={() => {
-					window.open('https://forms.gle/ZECrjGEngpm9F2yN6', '_blank');
-				}}
+				onclick={() => open(LINKS.feedback)}
 				class="print-hide whitespace-nowrap text-sm px-4 py-2 text-white bg-[#224567] rounded hover:opacity-75"
 			>
 				💬 <span class="hidden lg:inline">Feedback!</span>
 			</button>
 		</div>
-		<div
-			class="flex gap-2 md:gap-4 items-end md:items-center text-xs font-semibold"
-		>
+
+		<div class="flex flex-wrap justify-center gap-2 md:gap-4 items-center text-xs font-semibold">
 			<div class="flex items-center gap-2">
-				<div class="square w-3 h-3 md:w-5 md:h-5 bg-blue-200 border-2 border-blue-500"></div>
+				<div class="w-3 h-3 md:w-5 md:h-5 bg-blue-200 border-2 border-blue-500"></div>
 				<span class="text-gray-700">Habilitada</span>
 			</div>
 			<div class="flex items-center gap-2">
-				<div class="square w-3 h-3 md:w-5 md:h-5 bg-red-200 border-2 border-red-500"></div>
+				<div class="w-3 h-3 md:w-5 md:h-5 bg-red-200 border-2 border-red-500"></div>
 				<span class="text-gray-700">Inhabilitada</span>
 			</div>
 			<div class="flex items-center gap-2">
-				<div class="square w-3 h-3 md:w-5 md:h-5 bg-yellow-200 border-2 border-yellow-500"></div>
+				<div class="w-3 h-3 md:w-5 md:h-5 bg-yellow-200 border-2 border-yellow-500"></div>
 				<span class="text-gray-700">Regular</span>
 			</div>
 			<div class="flex items-center gap-2">
-				<div class="square w-3 h-3 md:w-5 md:h-5 bg-green-200 border-2 border-green-500"></div>
+				<div class="w-3 h-3 md:w-5 md:h-5 bg-green-200 border-2 border-green-500"></div>
 				<span class="text-gray-700">Aprobada</span>
 			</div>
 		</div>
 	</div>
-	<div class="grid grid-cols-1 md:grid-cols-4 gap-6 w-full max-w-full overflow-x-hidden">
-		{#each Object.entries(subjects.value ?? {}) as [year, list]}
-			{@const numericYear = +year}
-			{@const allSubjects = Object.values(subjects.value ?? {}).flat()}
-			{@const yearPlan = plans.value?.[numericYear]}
-			<div class="space-y-4 bg-gray-400/20">
-				<h2
-					class="font-bold py-2 border-t-2 border-b-2 text-white bg-[#224567] text-center text-lg"
-				>
+
+	<div
+		id="years-grid"
+		class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5 gap-4 w-full max-w-full px-2 overflow-x-hidden"
+	>
+		{#each YEARS as year (year)}
+			{@const list = subjects.filter((s) => s.year === year)}
+			{@const sem1 = list.filter((s) => s.semester === 1)}
+			{@const sem2 = list.filter((s) => s.semester === 2)}
+			{@const anuales = list.filter((s) => !s.semester)}
+			{@const yearPlan = plans.value[year] ?? 2026}
+			<section class="flex flex-col gap-3 bg-gray-400/20 pb-4">
+				<h2 class="font-bold py-2 text-white bg-[#224567] text-center text-lg">
 					{year}º Año
 				</h2>
-				<div class="flex items-center justify-between px-4">
+				<div class="flex items-center justify-between gap-2 px-3">
 					<button
-						onclick={() => togglePlan(numericYear)}
+						onclick={() => togglePlan(year)}
 						class="px-3 py-1 rounded text-sm border-2 hover:opacity-75 font-bold shadow-lg shadow-black/20"
-						class:text-purple-700={yearPlan === 1989}
-						class:bg-purple-50={yearPlan === 1989}
-						class:border-purple-500={yearPlan === 1989}
-						class:bg-blue-50={yearPlan === 2025}
-						class:border-blue-500={yearPlan === 2025}
-						class:text-blue-700={yearPlan === 2025}
+						class:text-purple-700={yearPlan === 2007}
+						class:bg-purple-50={yearPlan === 2007}
+						class:border-purple-500={yearPlan === 2007}
+						class:bg-blue-50={yearPlan === 2026}
+						class:border-blue-500={yearPlan === 2026}
+						class:text-blue-700={yearPlan === 2026}
 					>
 						Plan {yearPlan}
 					</button>
 					<button
-						class="border-2 border-green-600 rounded text-emerald-800 p-1 text-sm font-semibold hover:bg-green-50 shadow-lg shadow-black/20"
-						onclick={() => approveYear(numericYear)}
-						>✅ <span class="sm:inline md:hidden lg:inline">Aprobar Año</span></button
+						class="border-2 border-green-600 rounded text-emerald-800 px-2 py-1 text-sm font-semibold hover:bg-green-50 shadow-lg shadow-black/20 whitespace-nowrap"
+						onclick={() => approveYear(year)}
+						aria-label="Aprobar {yearLabel[year]} año"
 					>
+						✅ Aprobar Año
+					</button>
 				</div>
-				<div class="flex flex-col items-center px-4 pb-4 space-y-4">
-					{#each list as subject}
-						{@const { disabled, reason } = isDisabled(subject, allSubjects)}
-						<button
-							onclick={() => toggleStatus(+year, subject.id)}
-							{disabled}
-							class="w-full font-bold p-2 rounded text-gray-700 text-sm border-2 text-left hover:opacity-75 shadow-lg shadow-black/20"
-							class:bg-red-200={disabled}
-							class:border-red-500={disabled}
-							class:bg-green-200={subject.status === 'approved'}
-							class:border-green-500={subject.status === 'approved'}
-							class:bg-yellow-200={subject.status === 'regular'}
-							class:border-yellow-500={subject.status === 'regular'}
-							class:bg-blue-200={subject.status === 'normal'}
-							class:border-blue-500={subject.status === 'normal'}
+
+				<div class="grid grid-cols-2 gap-2 px-3">
+					<h3 class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider text-center">
+						1er Semestre
+					</h3>
+					<h3 class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider text-center">
+						2do Semestre
+					</h3>
+					<div class="flex flex-col gap-2">
+						{#each sem1 as subject (subject.id)}
+							{@render card(subject, yearPlan)}
+						{/each}
+					</div>
+					<div class="flex flex-col gap-2">
+						{#each sem2 as subject (subject.id)}
+							{@render card(subject, yearPlan)}
+						{/each}
+					</div>
+				</div>
+
+				{#if anuales.length > 0}
+					<div class="flex flex-col gap-2 px-3">
+						<h3
+							class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider text-center"
 						>
-							{yearPlan === 1989 && subject.oldName ? subject.oldName : subject.name}
-							<span class="block text-xs text-red-900">
-								{#if disabled && reason}
-									<span class="block text-xs text-red-900">❗️ {reason}</span>
-								{/if}
-							</span>
-						</button>
-					{/each}
-				</div>
-			</div>
+							Anual
+						</h3>
+						{#each anuales as subject (subject.id)}
+							{@render card(subject, yearPlan)}
+						{/each}
+					</div>
+				{/if}
+			</section>
 		{/each}
 	</div>
+
 	<a
 		href="https://www.eco-sistema.net"
 		target="_blank"
@@ -458,13 +374,67 @@
 	>
 </main>
 
-<style>
-	@media print {
-		#print-area {
-			min-width: 0;
-			width: 100%;
-			box-sizing: border-box;
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-		}
-	}
-</style>
+{#if modalVisible}
+	<div
+		class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="modal-title"
+		onclick={() => (modalVisible = false)}
+		onkeydown={(e: KeyboardEvent) => {
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				modalVisible = false;
+			}
+		}}
+		tabindex="0"
+	>
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<div
+			role="document"
+			class="bg-white p-6 rounded-lg shadow-lg max-w-lg w-[90%] max-h-[90dvh] overflow-y-auto text-gray-600 text-start"
+			onclick={(e) => e.stopPropagation()}
+			onkeydown={(e: KeyboardEvent) => e.stopPropagation()}
+		>
+			<h2 id="modal-title" class="font-bold text-center text-lg mb-2">
+				Condiciones de acceso y correlatividades
+			</h2>
+			<ul class="list-disc pl-5 space-y-2 text-start text-sm">
+				<li>
+					Se pueden cursar <strong>hasta 5 asignaturas en simultáneo por cuatrimestre</strong>. Si
+					se cursan materias de 4º y 5º año, el límite sube a <strong>6</strong>.
+				</li>
+				<li>
+					<strong>Primer año:</strong> haber cumplido con las condiciones de ingreso. Para el resto
+					de los niveles y ciclos <strong>no hay condiciones de acceso</strong>: sólo rigen las
+					correlatividades entre materias.
+				</li>
+				<li>
+					<strong>Trabajo Final de Carrera Orientado:</strong> para cursarlo se requieren sus
+					correlativas y dos materias regulares de 4º año; para aprobarlo, todas las materias de la
+					carrera aprobadas.
+				</li>
+				<li>
+					<strong>Optativas Orientadas I y II</strong>, <strong>PPS</strong> y
+					<strong>Topografía Aplicada</strong> se pueden cursar en 4º ó 5º año, en el 1º ó 2º
+					semestre.
+				</li>
+				<li>
+					<strong>Transición:</strong> el Plan 2026 se implementa en 2027 (1º y 2º año) y en 2028
+					(3º a 5º año). En 2027–2029 rigen correlatividades flexibilizadas para algunas materias
+					(ver el documento de Correlatividades). Los estudiantes del Plan 2007 migran al nuevo
+					plan según la tabla de Equivalencias.
+				</li>
+			</ul>
+			<p class="text-xs mt-3">(R) = regular · (A) = aprobada</p>
+			<div class="mt-4 flex justify-end">
+				<button
+					onclick={() => (modalVisible = false)}
+					class="px-4 py-2 bg-[#224567] text-white rounded hover:opacity-75"
+				>
+					Cerrar
+				</button>
+			</div>
+		</div>
+	</div>
+{/if}

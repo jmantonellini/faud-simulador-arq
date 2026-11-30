@@ -1,525 +1,812 @@
-type Status = 'normal' | 'regular' | 'approved';
-type RequiredStatus = 'regular' | 'approved';
+// Plan de Estudios 2026 - Arquitectura (FAUD - UNC)
+//
+// Fuentes:
+// - Estructura curricular: ANEXO I IF-2026-00662846-UNC-CPC#FAUD (Tabla 1)
+// - Correlatividades: IF-2026-00897980-UNC-SA#FAUD
+// - Equivalencias con el Plan TO 2007 (oldName): IF-2026-00816556-UNC-SA#FAUD (Anexo, Tabla 1)
+
+export type Status = 'normal' | 'regular' | 'approved';
+export type RequiredStatus = 'regular' | 'approved';
+export type Regimen = 'SEMESTRAL' | 'ANUAL' | 'BIMESTRAL' | 'MENSUAL';
 
 export interface Requirement {
-  subjectId: number;
-  requiredStatus: RequiredStatus; // "regular" or "approved"
+	subjectId: number;
+	requiredStatus: RequiredStatus;
 }
 
+/**
+ * Correlatividades que no se pueden expresar como una lista de materias.
+ * - minInYear: al menos `count` materias del año `year` en `requiredStatus`
+ *   (sin contar la propia materia ni las que ya figuran como correlativas directas).
+ * - allInYears: todas las materias de los años indicados en `requiredStatus`.
+ * - allOthers: todas las demás materias de la carrera en `requiredStatus`.
+ */
+export type Rule =
+	| { type: 'minInYear'; year: number; count: number; requiredStatus: RequiredStatus }
+	| { type: 'allInYears'; years: number[]; requiredStatus: RequiredStatus }
+	| { type: 'allOthers'; requiredStatus: RequiredStatus };
+
 export type Subject = {
-  id: number;
-  disabled?: boolean;
-  year: number;
-  semester?: number;
-  name: string;
-  oldName?: string;
-  regimen: string;
-  modalidad: string;
-  horas_lectivas: number;
-  horas_IP: number;
-  horas_TAE: number;
-  horas_TTE: number;
-  credits: number;
-  status: Status;
-  requiredToEnroll: Requirement[];
-  requiredToApprove: Requirement[];
+	id: number;
+	year: number;
+	/** 1 o 2. Sin semestre = anual. */
+	semester?: 1 | 2;
+	/** Materias que pueden cursarse en 4º ó 5º año (1º ó 2º semestre). */
+	flexible?: boolean;
+	name: string;
+	/** Asignatura equivalente del Plan TO 2007. */
+	oldName?: string;
+	regimen: Regimen;
+	horas_lectivas: number;
+	horas_IP: number;
+	horas_TA: number;
+	horas_TT: number;
+	creditos: number;
+	requiredToEnroll: Requirement[];
+	requiredToApprove: Requirement[];
+	enrollRules?: Rule[];
+	approveRules?: Rule[];
 };
 
-export const plansByYear: Record<number, number> = {
-  1: 2025,
-  2: 2025,
-  3: 2025,
-  4: 2025,
-};
+const R = (subjectId: number): Requirement => ({ subjectId, requiredStatus: 'regular' });
+const A = (subjectId: number): Requirement => ({ subjectId, requiredStatus: 'approved' });
 
-export const subjectsByYear: Record<number, Subject[]> = {
-  1: [{
-    id: 1,
-    year: 1,
-    semester: 1,
-    name: "INTRODUCCIÓN A LOS SISTEMAS DE REPRESENTACIÓN",
-    oldName: "SISTEMAS DE REPRESENTACIÓN I",
-    regimen: "TRIMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 8,
-    horas_IP: 80,
-    horas_TAE: 70,
-    horas_TTE: 150,
-    credits: 6,
-    status: "normal",
-    requiredToEnroll: [],
-    requiredToApprove: []
-  },
-  {
-    id: 2,
-    year: 1,
-    semester: 1,
-    name: "FÍSICA Y MATEMÁTICA APLICADA AL DISEÑO INDUSTRIAL",
-    oldName: "MATEMÁTICA",
-    regimen: "TRIMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 50,
-    horas_TAE: 75,
-    horas_TTE: 125,
-    credits: 5,
-    status: "normal",
-    requiredToEnroll: [],
-    requiredToApprove: []
-  },
-  {
-    id: 3,
-    year: 1,
-    semester: 1,
-    name: "INTRODUCCIÓN A LA CULTURA PROYECTUAL",
-    oldName: "INTRODUCCIÓN A LA PROBLEMÁTICA DEL DISEÑO Y SU EXPRESIÓN Y ESTRATEGIAS DE APRENDIZAJE",
-    regimen: "TRIMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 50,
-    horas_TAE: 100,
-    horas_TTE: 150,
-    credits: 6,
-    status: "normal",
-    requiredToEnroll: [],
-    requiredToApprove: []
-  },
-  {
-    id: 4,
-    year: 1,
-    semester: 2,
-    name: "INTRODUCCIÓN A LA LÓGICA DE LA FORMA",
-    oldName: "MORFOLOGÍA I",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 100,
-    horas_TAE: 125,
-    horas_TTE: 225,
-    credits: 9,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 1, requiredStatus: 'regular'}],
-    requiredToApprove: [{subjectId: 1, requiredStatus: 'approved'}]
-  },
-  {
-    id: 5,
-    year: 1,
-    semester: 2,
-    name: "FUNDAMENTOS DE MATERIALIZACIÓN",
-    oldName: "INTRODUCCIÓN A LA TECNOLOGÍA",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 100,
-    horas_TAE: 125,
-    horas_TTE: 225,
-    credits: 9,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 2, requiredStatus: 'regular'}],
-    requiredToApprove: [{subjectId: 2, requiredStatus: 'approved'}]
-  },
-  {
-    id: 6,
-    year: 1,
-    semester: 2,
-    name: "HISTORIA Y ANÁLISIS DE LA CULTURA PROYECTUAL",
-    oldName: "HISTORIA DEL DISEÑO I - HISTORIA DEL DISEÑO II",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 100,
-    horas_TAE: 125,
-    horas_TTE: 225,
-    credits: 9,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 3, requiredStatus: 'regular'}],
-    requiredToApprove: [{subjectId: 3, requiredStatus: 'approved'}]
-  },
-  {
-    id: 7,
-    year: 1,
-    semester: 2,
-    name: "INTRODUCCIÓN AL PROCESO DE DISEÑO",
-    oldName: "INTRODUCCIÓN AL DISEÑO INDUSTRIAL",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 8,
-    horas_IP: 160,
-    horas_TAE: 240,
-    horas_TTE: 400,
-    credits: 16,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 1, requiredStatus: 'regular'},{subjectId: 3, requiredStatus: 'regular'}],
-    requiredToApprove: [{subjectId: 1, requiredStatus: 'approved'},{subjectId: 3, requiredStatus: 'approved'}],
-  },],
-  2: [{
-    id: 8,
-    year: 2,
-    semester: 3,
-    name: "SISTEMAS DE REPRESENTACIÓN",
-    oldName: "SISTEMAS DE REPRESENTACIÓN II",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 75,
-    horas_TAE: 100,
-    horas_TTE: 175,
-    credits: 7,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 1, requiredStatus: 'regular'}],
-    requiredToApprove: [{subjectId: 1, requiredStatus: 'approved'}, {subjectId: 2, requiredStatus: 'approved'},{subjectId: 3, requiredStatus: 'approved'}],
-  },
-  {
-    id: 9,
-    year: 2,
-    semester: 3,
-    name: "MORFOLOGÍA",
-    oldName: "MORFOLOGÍA II",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 75,
-    horas_TAE: 100,
-    horas_TTE: 175,
-    credits: 7,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 4, requiredStatus: 'approved'}],
-    requiredToApprove: [{subjectId: 1, requiredStatus: 'approved'}, {subjectId: 2, requiredStatus: 'approved'},{subjectId: 3, requiredStatus: 'approved'},{subjectId: 4, requiredStatus: 'approved'}],
-  },
-  {
-    id: 10,
-    year: 2,
-    semester: 3,
-    name: "TEORÍA ARGUMENTATIVA DEL PROYECTO",
-    oldName: "CIENCIAS HUMANAS",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 75,
-    horas_TAE: 50,
-    horas_TTE: 125,
-    credits: 5,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 3, requiredStatus: 'approved'}],
-    requiredToApprove: [{subjectId: 1, requiredStatus: 'approved'}, {subjectId: 2, requiredStatus: 'approved'},{subjectId: 3, requiredStatus: 'approved'}],
-  },
-  {
-    id: 11,
-    year: 2,
-    semester: 3,
-    name: "INTRODUCCIÓN AL DISEÑO DE PRODUCTO",
-    oldName: "DISEÑO INDUSTRIAL I",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 8,
-    horas_IP: 120,
-    horas_TAE: 130,
-    horas_TTE: 250,
-    credits: 10,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 1, requiredStatus: 'regular'}, {subjectId: 7, requiredStatus: 'approved'}],
-    requiredToApprove: [{subjectId: 1, requiredStatus: 'approved'}, {subjectId: 2, requiredStatus: 'approved'},{subjectId: 3, requiredStatus: 'approved'}, {subjectId: 7, requiredStatus: 'approved'}],
-  },
-  {
-    id: 12,
-    year: 2,
-    semester: 4,
-    name: "REPRESENTACIÓN AVANZADA",
-    oldName: "INFORMÁTICA",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 75,
-    horas_TAE: 100,
-    horas_TTE: 175,
-    credits: 7,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 8, requiredStatus: 'regular'}],
-    requiredToApprove: [{subjectId: 8, requiredStatus: 'approved'}]
-  },
-  {
-    id: 13,
-    year: 2,
-    semester: 4,
-    name: "ERGONOMÍA Y DISEÑO",
-    oldName: "ERGONOMÍA I",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 75,
-    horas_TAE: 100,
-    horas_TTE: 175,
-    credits: 7,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 7, requiredStatus: 'approved'}],
-    requiredToApprove: [{subjectId: 7, requiredStatus: 'approved'}]
-  },
-  {
-    id: 14,
-    year: 2,
-    semester: 4,
-    name: "MATERIALIZACIÓN, ESTANDARIZACIÓN Y DETALLE",
-    oldName: "TECONOLOGÍA I",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 75,
-    horas_TAE: 100,
-    horas_TTE: 175,
-    credits: 7,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 5, requiredStatus: 'regular'}, {subjectId: 8, requiredStatus: 'regular'}],
-    requiredToApprove: [{subjectId: 5, requiredStatus: 'approved'}, {subjectId: 8, requiredStatus: 'regular'}]
-  },
-  {
-    id: 15,
-    year: 2,
-    semester: 4,
-    name: "DISEÑO DE PRODUCTO",
-    oldName: "DISEÑO INDUSTRIAL I",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 8,
-    horas_IP: 120,
-    horas_TAE: 130,
-    horas_TTE: 250,
-    credits: 10,
-    status: "normal",
-    requiredToEnroll: [{subjectId:11, requiredStatus: 'approved'}],
-    requiredToApprove: [{subjectId:11, requiredStatus: 'approved'}]
-  },],
-  3: [{
-    id: 16,
-    year: 3,
-    semester: 5,
-    name: "ERGONOMÍA Y PROCESOS",
-    oldName: "ERGONOMÍA I",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 75,
-    horas_TAE: 125,
-    horas_TTE: 200,
-    credits: 8,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 13, requiredStatus: 'regular'}],
-    requiredToApprove: [{subjectId: 13, requiredStatus: 'approved'}],
-  },
-  {
-    id: 17,
-    year: 3,
-    semester: 5,
-    name: "SEMIÓTICA DE LA FORMA",
-    oldName: "MORFOLOGÍA III",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 75,
-    horas_TAE: 125,
-    horas_TTE: 200,
-    credits: 8,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 8, requiredStatus: 'regular'}, {subjectId: 9, requiredStatus: 'approved'}],
-    requiredToApprove: [{subjectId: 8, requiredStatus: 'approved'}, {subjectId: 9, requiredStatus: 'approved'}]
-  },
-  {
-    id: 18,
-    year: 3,
-    semester: 5,
-    name: "INVESTIGACIÓN Y CRÍTICA DEL PROYECTO",
-    oldName: "TEORÍA DEL DISEÑO",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 75,
-    horas_TAE: 50,
-    horas_TTE: 125,
-    credits: 5,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 10, requiredStatus: 'regular'}, {subjectId: 7, requiredStatus: 'approved'}],
-    requiredToApprove: [{subjectId: 10, requiredStatus: 'approved'}, {subjectId: 7, requiredStatus: 'approved'}]
-  },
-  {
-    id: 19,
-    year: 3,
-    semester: 5,
-    name: "DISEÑO DE PRODUCTO SISTÉMICO",
-    oldName: "DISEÑO INDUSTRIAL II",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 8,
-    horas_IP: 120,
-    horas_TAE: 130,
-    horas_TTE: 250,
-    credits: 10,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 15, requiredStatus: 'approved'}],
-    requiredToApprove: [{subjectId: 15, requiredStatus: 'approved'}]
-  },
-    {
-    id: 20,
-    year: 3,
-    semester: 6,
-    name: "GESTIÓN Y MARKETING",
-    oldName: "COMERCIALIZACIÓN DE PRODUCTOS I",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 75,
-    horas_TAE: 100,
-    horas_TTE: 175,
-    credits: 7,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 11, requiredStatus: 'approved'}],
-    requiredToApprove: [{subjectId: 11, requiredStatus: 'approved'}]
-  },
-    {
-    id: 21,
-    year: 3,
-    semester: 6,
-    name: "TECNOLOGÍAS DE SISTEMAS COMPLEJOS",
-    oldName: "TECNOLOGÍA II",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 75,
-    horas_TAE: 125,
-    horas_TTE: 200,
-    credits: 8,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 14, requiredStatus: 'regular'}],
-    requiredToApprove: [{subjectId: 14, requiredStatus: 'approved'}]
-  },
-    {
-    id: 22,
-    year: 3,
-    name: "DISEÑO Y DESARROLLO DE PRODUCTO SISTÉMICO",
-    oldName: "DISEÑO INDUSTRIAL II",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 8,
-    horas_IP: 120,
-    horas_TAE: 130,
-    horas_TTE: 250,
-    credits: 10,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 19, requiredStatus: 'approved'} ],
-    requiredToApprove: [{subjectId: 12, requiredStatus: 'regular'}, {subjectId: 13, requiredStatus: 'regular'}, {subjectId: 14, requiredStatus: 'regular'}, {subjectId: 15, requiredStatus: 'regular'}, {subjectId: 19, requiredStatus: 'approved'} ],
-  },
-  {
-    id: 23,
-    year: 3,
-    semester: 6,
-    name: "ELECTIVA I",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 3,
-    horas_IP: 45,
-    horas_TAE: 55,
-    horas_TTE: 100,
-    credits: 4,
-    status: "normal",
-    requiredToEnroll: [],
-    requiredToApprove: []
-  },],
-  // {
-  //   id: 27,
-  //   year: 3,
-  //   name: "PRÁCTICA PROFESIONAL",
-  //   oldName: "DISEÑO INDUSTRIAL IV",
-  //   regimen: "SEMESTRAL",
-  //   modalidad: "PRESENCIAL",
-  //   horas_lectivas: 8,
-  //   horas_IP: 120,
-  //   horas_TAE: 55,
-  //   horas_TTE: 175,
-  //   credits: 7,
-  //   status: "normal",
-  //   requiredToEnroll: [{subjectId: 19, requiredStatus: 'approved'}],
-  //   requiredToApprove: []
-  // },
-  // {
-  //   id: 28,
-  //   year: 3,
-  //   name: "IDIOMA",
-  //   regimen: "SEMESTRAL",
-  //   modalidad: "PRESENCIAL",
-  //   horas_lectivas: 8,
-  //   horas_IP: 120,
-  //   horas_TAE: 55,
-  //   horas_TTE: 175,
-  //   credits: 7,
-  //   status: "normal",
-  //   requiredToEnroll: [{subjectId: 19, requiredStatus: 'approved'}],
-  //   requiredToApprove: []
-  // }],
-  4: [{
-    id: 24,
-    year: 4,
-    semester: 7,
-    name: "LEGISLACIÓN EN DISEÑO INDUSTRIAL",
-    oldName: "LEGISLACIÓN",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 75,
-    horas_TAE: 125,
-    horas_TTE: 200,
-    credits: 8,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 15, requiredStatus: 'approved'}],
-    requiredToApprove: [{subjectId: 15, requiredStatus: 'approved'}]
-  },
-  {
-    id: 25,
-    year: 4,
-    semester: 7,
-    name: "GESTIÓN TECNOLÓGICA ESTRATÉGICA",
-    oldName: "TECONOLOGÍA III",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 5,
-    horas_IP: 75,
-    horas_TAE: 150,
-    horas_TTE: 225,
-    credits: 9,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 15, requiredStatus: 'approved'}, {subjectId: 21, requiredStatus: 'regular'}],
-    requiredToApprove: [{subjectId: 15, requiredStatus: 'approved'}, {subjectId: 21, requiredStatus: 'approved'}]
-  },
-  {
-    id: 26,
-    year: 4,
-    name: "ELECTIVA II",
-    regimen: "SEMESTRAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 3,
-    horas_IP: 45,
-    horas_TAE: 55,
-    horas_TTE: 100,
-    credits: 4,
-    status: "normal",
-    requiredToEnroll: [],
-    requiredToApprove: []
-  },
-  {
-    id: 29,
-    year: 4,
-    name: "PROYECTO INTEGRADOR DE DISEÑO INDUSTRIAL",
-    oldName: "DISEÑO INDUSTRIAL III",
-    regimen: "ANUAL",
-    modalidad: "PRESENCIAL",
-    horas_lectivas: 8,
-    horas_IP: 240,
-    horas_TAE: 560,
-    horas_TTE: 800,
-    credits: 32,
-    status: "normal",
-    requiredToEnroll: [{subjectId: 22, requiredStatus: 'approved'}, {subjectId: 21, requiredStatus: 'regular'}],
-    requiredToApprove: [{subjectId: 1, requiredStatus: 'approved'}, {subjectId: 2, requiredStatus: 'approved'},{subjectId: 3, requiredStatus: 'approved'},{subjectId: 4, requiredStatus: 'approved'},{subjectId: 5, requiredStatus: 'approved'}, {subjectId: 6, requiredStatus: 'approved'},{subjectId: 7, requiredStatus: 'approved'},{subjectId: 8, requiredStatus: 'approved'},{subjectId: 9, requiredStatus: 'approved'},{subjectId: 10, requiredStatus: 'approved'}, {subjectId: 11, requiredStatus: 'approved'},{subjectId: 12, requiredStatus: 'approved'},{subjectId: 13, requiredStatus: 'approved'},{subjectId: 14, requiredStatus: 'approved'},{subjectId: 15, requiredStatus: 'approved'},{subjectId: 16, requiredStatus: 'approved'},{subjectId: 17, requiredStatus: 'approved'},{subjectId: 18, requiredStatus: 'approved'},{subjectId: 19, requiredStatus: 'approved'},{subjectId: 20, requiredStatus: 'approved'},{subjectId: 21, requiredStatus: 'approved'},{subjectId: 22, requiredStatus: 'approved'}, {subjectId: 24, requiredStatus: 'approved'}, {subjectId: 25, requiredStatus: 'approved'}]
-  }],
-};
-  
-  
-  
-  
+// IDs (se mantienen los del JSON "Plan 2026 - Arquitectura V3" para compatibilidad)
+export const ID = {
+	CIENCIAS_BASICAS: 1,
+	INTRO_CULTURA: 2,
+	RECURSOS_GRAFICOS: 3,
+	INTRO_PROYECTO: 4,
+	INTRO_MORFOLOGIA: 5,
+	INTRO_TECNOLOGIA: 6,
+	REPRESENTACION_DIGITAL: 7,
+	PROYECTO_I: 8,
+	MORFOLOGIA_ARQ: 9,
+	PROYECTO_II: 12,
+	MORFOLOGIA_URBANA: 13,
+	CONSTRUCCIONES_TRAD: 14,
+	FUNDAMENTOS_HISTORICOS: 15,
+	TALLER_INSTRUMENTAL: 16,
+	INTERIOR_REHABILITACION: 17,
+	ESTRUCTURAL_ALTURA: 18,
+	INSTALACIONES_COMPLEJAS: 19,
+	PROYECTO_III: 20,
+	PROYECTO_URBANISTICO: 21,
+	CONSTRUCCIONES_EVOL: 22,
+	HISTORIA_MODERNA: 23,
+	URBANISTICO_TERRITORIAL: 24,
+	INSTALACIONES_AVANZADAS: 25,
+	ESTRUCTURAL_GRANDES_LUCES: 26,
+	PROYECTO_IV: 27,
+	TOPOGRAFIA: 28,
+	PAISAJE: 29,
+	CONSTRUCCIONES_AVANZADAS: 30,
+	HISTORIA_AMERICA_LATINA: 31,
+	TALLER_PREPROFESIONAL: 32,
+	GESTION_PRODUCCION: 33,
+	SEGURIDAD_HIGIENE: 34,
+	TEORIA_INVESTIGACION: 35,
+	TRABAJO_FINAL: 36,
+	OPTATIVA_I: 37,
+	PPS: 38,
+	OPTATIVA_II: 39,
+	INSTALACIONES_BASICAS: 40,
+	DISENO_ESTRUCTURAL: 41
+} as const;
+
+const S = ID;
+
+export const subjects: Subject[] = [
+	// ───────────── PRIMER AÑO ─────────────
+	{
+		id: S.CIENCIAS_BASICAS,
+		year: 1,
+		semester: 1,
+		name: 'CIENCIAS BÁSICAS ORIENTADAS',
+		oldName: 'MATEMÁTICAS I y FÍSICA',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 4,
+		horas_IP: 60,
+		horas_TA: 90,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [],
+		requiredToApprove: []
+	},
+	{
+		id: S.INTRO_CULTURA,
+		year: 1,
+		semester: 1,
+		name: 'INTRODUCCIÓN A LA CULTURA ARQUITECTÓNICA Y URBANA',
+		oldName: 'INTRODUCCIÓN A LA HISTORIA',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 75,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [],
+		requiredToApprove: []
+	},
+	{
+		id: S.RECURSOS_GRAFICOS,
+		year: 1,
+		semester: 1,
+		name: 'RECURSOS GRÁFICOS',
+		oldName: 'SISTEMAS GRÁFICOS DE EXPRESIÓN',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 75,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [],
+		requiredToApprove: []
+	},
+	{
+		id: S.INTRO_PROYECTO,
+		year: 1,
+		semester: 1,
+		name: 'INTRODUCCIÓN AL PROYECTO ARQUITECTÓNICO',
+		oldName: 'ARQUITECTURA I',
+		regimen: 'BIMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 50,
+		horas_TA: 100,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [],
+		requiredToApprove: []
+	},
+	{
+		id: S.INTRO_MORFOLOGIA,
+		year: 1,
+		semester: 2,
+		name: 'INTRODUCCIÓN A LA MORFOLOGÍA',
+		oldName: 'MORFOLOGÍA I',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 4,
+		horas_IP: 75,
+		horas_TA: 75,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [R(S.RECURSOS_GRAFICOS)],
+		requiredToApprove: [R(S.RECURSOS_GRAFICOS)]
+	},
+	{
+		id: S.INTRO_TECNOLOGIA,
+		year: 1,
+		semester: 2,
+		name: 'INTRODUCCIÓN A LA TECNOLOGÍA',
+		oldName: 'INTRODUCCIÓN A LA TECNOLOGÍA',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 4,
+		horas_IP: 75,
+		horas_TA: 100,
+		horas_TT: 175,
+		creditos: 7,
+		requiredToEnroll: [R(S.CIENCIAS_BASICAS)],
+		requiredToApprove: [R(S.CIENCIAS_BASICAS), R(S.RECURSOS_GRAFICOS)]
+	},
+	{
+		id: S.REPRESENTACION_DIGITAL,
+		year: 1,
+		semester: 2,
+		name: 'RECURSOS DE REPRESENTACIÓN DIGITAL',
+		oldName: 'INFORMÁTICA',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 4,
+		horas_IP: 75,
+		horas_TA: 100,
+		horas_TT: 175,
+		creditos: 7,
+		requiredToEnroll: [R(S.RECURSOS_GRAFICOS)],
+		requiredToApprove: [A(S.RECURSOS_GRAFICOS)]
+	},
+	{
+		id: S.PROYECTO_I,
+		year: 1,
+		name: 'PROYECTO ARQUITECTÓNICO I',
+		oldName: 'ARQUITECTURA I',
+		regimen: 'ANUAL',
+		horas_lectivas: 8,
+		horas_IP: 170,
+		horas_TA: 230,
+		horas_TT: 400,
+		creditos: 16,
+		requiredToEnroll: [R(S.INTRO_PROYECTO)],
+		requiredToApprove: [A(S.INTRO_PROYECTO)]
+	},
+
+	// ───────────── SEGUNDO AÑO ─────────────
+	{
+		id: S.MORFOLOGIA_ARQ,
+		year: 2,
+		semester: 1,
+		name: 'MORFOLOGÍA ARQUITECTÓNICA',
+		oldName: 'MORFOLOGÍA II',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 75,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [A(S.INTRO_PROYECTO), R(S.INTRO_MORFOLOGIA), A(S.RECURSOS_GRAFICOS)],
+		requiredToApprove: [A(S.INTRO_PROYECTO), A(S.INTRO_MORFOLOGIA), A(S.RECURSOS_GRAFICOS)]
+	},
+	{
+		id: S.INSTALACIONES_BASICAS,
+		year: 2,
+		semester: 1,
+		name: 'INSTALACIONES BÁSICAS',
+		oldName: 'INSTALACIONES I',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 75,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [R(S.INTRO_TECNOLOGIA), A(S.INTRO_PROYECTO)],
+		requiredToApprove: [A(S.INTRO_TECNOLOGIA), A(S.INTRO_PROYECTO)]
+	},
+	{
+		id: S.DISENO_ESTRUCTURAL,
+		year: 2,
+		semester: 1,
+		name: 'DISEÑO ESTRUCTURAL',
+		oldName: 'ESTRUCTURAS I',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 100,
+		horas_TT: 175,
+		creditos: 7,
+		requiredToEnroll: [R(S.INTRO_TECNOLOGIA), A(S.INTRO_PROYECTO)],
+		requiredToApprove: [A(S.INTRO_TECNOLOGIA), A(S.INTRO_PROYECTO), A(S.CIENCIAS_BASICAS)]
+	},
+	{
+		id: S.MORFOLOGIA_URBANA,
+		year: 2,
+		semester: 2,
+		name: 'MORFOLOGÍA URBANA',
+		oldName: 'MORFOLOGÍA III',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 75,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [R(S.MORFOLOGIA_ARQ), A(S.PROYECTO_I), R(S.REPRESENTACION_DIGITAL)],
+		requiredToApprove: [A(S.MORFOLOGIA_ARQ), A(S.PROYECTO_I), R(S.REPRESENTACION_DIGITAL)]
+	},
+	{
+		id: S.CONSTRUCCIONES_TRAD,
+		year: 2,
+		semester: 2,
+		name: 'CONSTRUCCIONES TRADICIONALES',
+		oldName: 'CONSTRUCCIONES I',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 100,
+		horas_TT: 175,
+		creditos: 7,
+		requiredToEnroll: [
+			R(S.INTRO_TECNOLOGIA),
+			A(S.RECURSOS_GRAFICOS),
+			A(S.PROYECTO_I),
+			R(S.DISENO_ESTRUCTURAL)
+		],
+		requiredToApprove: [
+			A(S.INTRO_TECNOLOGIA),
+			A(S.RECURSOS_GRAFICOS),
+			A(S.PROYECTO_I),
+			R(S.DISENO_ESTRUCTURAL)
+		]
+	},
+	{
+		id: S.FUNDAMENTOS_HISTORICOS,
+		year: 2,
+		semester: 2,
+		name: 'FUNDAMENTOS HISTÓRICOS DE LA ARQUITECTURA MODERNA',
+		oldName: 'HISTORIA I',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 75,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [R(S.INTRO_CULTURA), A(S.RECURSOS_GRAFICOS)],
+		requiredToApprove: [A(S.INTRO_CULTURA), A(S.RECURSOS_GRAFICOS)]
+	},
+	{
+		id: S.TALLER_INSTRUMENTAL,
+		year: 2,
+		semester: 2,
+		name: 'TALLER DE TRANSFERENCIA CICLO INSTRUMENTAL',
+		regimen: 'MENSUAL',
+		horas_lectivas: 8,
+		horas_IP: 25,
+		horas_TA: 50,
+		horas_TT: 75,
+		creditos: 3,
+		requiredToEnroll: [
+			A(S.RECURSOS_GRAFICOS),
+			A(S.PROYECTO_I),
+			A(S.INTRO_MORFOLOGIA),
+			R(S.INTRO_CULTURA),
+			R(S.INTRO_TECNOLOGIA)
+		],
+		requiredToApprove: [
+			A(S.RECURSOS_GRAFICOS),
+			A(S.PROYECTO_I),
+			A(S.INTRO_MORFOLOGIA),
+			R(S.INTRO_CULTURA),
+			R(S.INTRO_TECNOLOGIA)
+		]
+	},
+	{
+		id: S.PROYECTO_II,
+		year: 2,
+		name: 'PROYECTO ARQUITECTÓNICO II',
+		oldName: 'ARQUITECTURA II',
+		regimen: 'ANUAL',
+		horas_lectivas: 8,
+		horas_IP: 215,
+		horas_TA: 260,
+		horas_TT: 475,
+		creditos: 19,
+		requiredToEnroll: [
+			A(S.PROYECTO_I),
+			A(S.RECURSOS_GRAFICOS),
+			R(S.REPRESENTACION_DIGITAL),
+			R(S.INTRO_TECNOLOGIA)
+		],
+		requiredToApprove: [
+			A(S.PROYECTO_I),
+			A(S.RECURSOS_GRAFICOS),
+			R(S.REPRESENTACION_DIGITAL),
+			R(S.INTRO_TECNOLOGIA)
+		]
+	},
+
+	// ───────────── TERCER AÑO ─────────────
+	{
+		id: S.INTERIOR_REHABILITACION,
+		year: 3,
+		semester: 1,
+		name: 'ARQUITECTURA DE INTERIOR Y REHABILITACIÓN',
+		oldName: 'EQUIPAMIENTO',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 75,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [
+			A(S.PROYECTO_II),
+			R(S.CONSTRUCCIONES_TRAD),
+			R(S.REPRESENTACION_DIGITAL)
+		],
+		requiredToApprove: [
+			A(S.PROYECTO_II),
+			R(S.CONSTRUCCIONES_TRAD),
+			R(S.REPRESENTACION_DIGITAL)
+		]
+	},
+	{
+		id: S.INSTALACIONES_COMPLEJAS,
+		year: 3,
+		semester: 1,
+		name: 'INSTALACIONES COMPLEJAS',
+		oldName: 'INSTALACIONES II',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 75,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [R(S.INSTALACIONES_BASICAS), A(S.PROYECTO_I)],
+		requiredToApprove: [A(S.INSTALACIONES_BASICAS), A(S.PROYECTO_I)]
+	},
+	{
+		id: S.ESTRUCTURAL_ALTURA,
+		year: 3,
+		semester: 1,
+		name: 'DISEÑO ESTRUCTURAL PARA EDIFICIOS EN ALTURA',
+		oldName: 'ESTRUCTURAS II',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 100,
+		horas_TT: 175,
+		creditos: 7,
+		requiredToEnroll: [R(S.DISENO_ESTRUCTURAL), A(S.PROYECTO_II)],
+		requiredToApprove: [A(S.DISENO_ESTRUCTURAL), A(S.PROYECTO_II)]
+	},
+	{
+		id: S.HISTORIA_MODERNA,
+		year: 3,
+		semester: 2,
+		name: 'HISTORIA DE LA ARQUITECTURA MODERNA Y CONTEMPORÁNEA',
+		oldName: 'HISTORIA II',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 75,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [R(S.FUNDAMENTOS_HISTORICOS)],
+		requiredToApprove: [A(S.FUNDAMENTOS_HISTORICOS)]
+	},
+	{
+		id: S.CONSTRUCCIONES_EVOL,
+		year: 3,
+		semester: 2,
+		name: 'CONSTRUCCIONES EVOLUCIONADAS',
+		oldName: 'CONSTRUCCIONES II',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 100,
+		horas_TT: 175,
+		creditos: 7,
+		requiredToEnroll: [
+			R(S.CONSTRUCCIONES_TRAD),
+			A(S.PROYECTO_II),
+			R(S.REPRESENTACION_DIGITAL),
+			R(S.ESTRUCTURAL_ALTURA)
+		],
+		requiredToApprove: [
+			A(S.CONSTRUCCIONES_TRAD),
+			A(S.PROYECTO_II),
+			A(S.REPRESENTACION_DIGITAL),
+			R(S.ESTRUCTURAL_ALTURA)
+		]
+	},
+	{
+		id: S.PROYECTO_URBANISTICO,
+		year: 3,
+		semester: 2,
+		name: 'PROYECTO URBANÍSTICO',
+		oldName: 'URBANISMO I',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 150,
+		horas_TT: 225,
+		creditos: 9,
+		requiredToEnroll: [A(S.MORFOLOGIA_URBANA), A(S.PROYECTO_II)],
+		requiredToApprove: [A(S.MORFOLOGIA_URBANA), A(S.PROYECTO_II)]
+	},
+	{
+		id: S.PROYECTO_III,
+		year: 3,
+		name: 'PROYECTO ARQUITECTÓNICO III',
+		oldName: 'ARQUITECTURA III',
+		regimen: 'ANUAL',
+		horas_lectivas: 8,
+		horas_IP: 270,
+		horas_TA: 205,
+		horas_TT: 475,
+		creditos: 19,
+		requiredToEnroll: [
+			A(S.PROYECTO_II),
+			R(S.CONSTRUCCIONES_TRAD),
+			R(S.REPRESENTACION_DIGITAL)
+		],
+		requiredToApprove: [
+			A(S.PROYECTO_II),
+			R(S.CONSTRUCCIONES_TRAD),
+			A(S.REPRESENTACION_DIGITAL)
+		]
+	},
+
+	// ───────────── CUARTO AÑO ─────────────
+	{
+		id: S.URBANISTICO_TERRITORIAL,
+		year: 4,
+		semester: 1,
+		name: 'PROYECTO URBANÍSTICO Y TERRITORIAL',
+		oldName: 'URBANISMO II',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 100,
+		horas_TT: 175,
+		creditos: 7,
+		requiredToEnroll: [A(S.PROYECTO_URBANISTICO), A(S.PROYECTO_III)],
+		requiredToApprove: [A(S.PROYECTO_URBANISTICO), A(S.PROYECTO_III)]
+	},
+	{
+		id: S.INSTALACIONES_AVANZADAS,
+		year: 4,
+		semester: 1,
+		name: 'INSTALACIONES AVANZADAS',
+		oldName: 'INSTALACIONES III',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 50,
+		horas_TT: 125,
+		creditos: 5,
+		requiredToEnroll: [R(S.INSTALACIONES_COMPLEJAS), A(S.PROYECTO_II)],
+		requiredToApprove: [A(S.INSTALACIONES_COMPLEJAS), A(S.PROYECTO_II)]
+	},
+	{
+		id: S.ESTRUCTURAL_GRANDES_LUCES,
+		year: 4,
+		semester: 1,
+		name: 'DISEÑO ESTRUCTURAL DE GRANDES LUCES',
+		oldName: 'ESTRUCTURAS IV',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 100,
+		horas_TT: 175,
+		creditos: 7,
+		requiredToEnroll: [R(S.ESTRUCTURAL_ALTURA), A(S.PROYECTO_II)],
+		requiredToApprove: [A(S.ESTRUCTURAL_ALTURA), A(S.PROYECTO_II)]
+	},
+	{
+		id: S.HISTORIA_AMERICA_LATINA,
+		year: 4,
+		semester: 2,
+		name: 'HISTORIA DE LA ARQUITECTURA EN AMÉRICA LATINA',
+		oldName: 'HISTORIA III',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 75,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [R(S.HISTORIA_MODERNA)],
+		requiredToApprove: [A(S.HISTORIA_MODERNA)]
+	},
+	{
+		id: S.CONSTRUCCIONES_AVANZADAS,
+		year: 4,
+		semester: 2,
+		name: 'CONSTRUCCIONES AVANZADAS',
+		oldName: 'CONSTRUCCIONES III',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 100,
+		horas_TT: 175,
+		creditos: 7,
+		requiredToEnroll: [
+			R(S.CONSTRUCCIONES_EVOL),
+			A(S.PROYECTO_III),
+			R(S.ESTRUCTURAL_GRANDES_LUCES)
+		],
+		requiredToApprove: [
+			A(S.CONSTRUCCIONES_EVOL),
+			A(S.PROYECTO_III),
+			R(S.ESTRUCTURAL_GRANDES_LUCES)
+		]
+	},
+	{
+		id: S.PAISAJE,
+		year: 4,
+		semester: 2,
+		name: 'PROYECTO ARQUITECTÓNICO DEL PAISAJE',
+		oldName: 'ARQUITECTURA PAISAJISTA',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 75,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [A(S.PROYECTO_III), A(S.MORFOLOGIA_URBANA)],
+		requiredToApprove: [A(S.PROYECTO_III), A(S.MORFOLOGIA_URBANA)]
+	},
+	{
+		id: S.TALLER_PREPROFESIONAL,
+		year: 4,
+		semester: 2,
+		name: 'TALLER DE TRANSFERENCIA CICLO PRE PROFESIONAL',
+		regimen: 'MENSUAL',
+		horas_lectivas: 8,
+		horas_IP: 25,
+		horas_TA: 50,
+		horas_TT: 75,
+		creditos: 3,
+		requiredToEnroll: [
+			A(S.PROYECTO_II),
+			R(S.FUNDAMENTOS_HISTORICOS),
+			A(S.INSTALACIONES_BASICAS),
+			A(S.DISENO_ESTRUCTURAL),
+			A(S.CONSTRUCCIONES_TRAD),
+			A(S.REPRESENTACION_DIGITAL)
+		],
+		requiredToApprove: [
+			A(S.PROYECTO_II),
+			R(S.FUNDAMENTOS_HISTORICOS),
+			A(S.INSTALACIONES_BASICAS),
+			A(S.DISENO_ESTRUCTURAL),
+			A(S.CONSTRUCCIONES_TRAD),
+			A(S.REPRESENTACION_DIGITAL)
+		]
+	},
+	{
+		id: S.PROYECTO_IV,
+		year: 4,
+		name: 'PROYECTO ARQUITECTÓNICO IV',
+		oldName: 'ARQUITECTURA IV',
+		regimen: 'ANUAL',
+		horas_lectivas: 8,
+		horas_IP: 240,
+		horas_TA: 235,
+		horas_TT: 475,
+		creditos: 19,
+		requiredToEnroll: [
+			A(S.PROYECTO_III),
+			R(S.CONSTRUCCIONES_EVOL),
+			A(S.INSTALACIONES_BASICAS),
+			A(S.DISENO_ESTRUCTURAL),
+			R(S.FUNDAMENTOS_HISTORICOS)
+		],
+		requiredToApprove: [
+			A(S.PROYECTO_III),
+			R(S.CONSTRUCCIONES_EVOL),
+			A(S.INSTALACIONES_BASICAS),
+			A(S.DISENO_ESTRUCTURAL),
+			R(S.FUNDAMENTOS_HISTORICOS)
+		]
+	},
+
+	// ───────────── QUINTO AÑO ─────────────
+	{
+		id: S.GESTION_PRODUCCION,
+		year: 5,
+		semester: 1,
+		name: 'GESTIÓN DE LA PRODUCCIÓN',
+		oldName: 'PRODUCCIÓN Y GESTIÓN',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 125,
+		horas_TT: 200,
+		creditos: 8,
+		requiredToEnroll: [A(S.PROYECTO_IV), R(S.CONSTRUCCIONES_AVANZADAS)],
+		requiredToApprove: [A(S.PROYECTO_IV), R(S.CONSTRUCCIONES_AVANZADAS)]
+	},
+	{
+		id: S.SEGURIDAD_HIGIENE,
+		year: 5,
+		semester: 1,
+		name: 'SEGURIDAD E HIGIENE EDILICIA Y EN OBRAS',
+		oldName: 'ELECTIVA - PREVENCIÓN Y CONTROL DE RIESGOS',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 75,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [R(S.CONSTRUCCIONES_AVANZADAS)],
+		requiredToApprove: [R(S.CONSTRUCCIONES_AVANZADAS)]
+	},
+	{
+		id: S.TEORIA_INVESTIGACION,
+		year: 5,
+		semester: 1,
+		name: 'TEORÍA E INVESTIGACIÓN PROYECTUAL',
+		oldName: 'TEORÍA Y MÉTODOS',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 5,
+		horas_IP: 75,
+		horas_TA: 75,
+		horas_TT: 150,
+		creditos: 6,
+		requiredToEnroll: [
+			A(S.PROYECTO_IV),
+			R(S.HISTORIA_MODERNA),
+			R(S.HISTORIA_AMERICA_LATINA)
+		],
+		requiredToApprove: [
+			A(S.PROYECTO_IV),
+			R(S.HISTORIA_MODERNA),
+			R(S.HISTORIA_AMERICA_LATINA)
+		]
+	},
+	{
+		id: S.OPTATIVA_I,
+		year: 5,
+		semester: 1,
+		flexible: true,
+		name: 'OPTATIVA ORIENTADA I',
+		oldName: 'ELECTIVA I',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 3,
+		horas_IP: 45,
+		horas_TA: 30,
+		horas_TT: 75,
+		creditos: 3,
+		requiredToEnroll: [A(S.PROYECTO_III)],
+		requiredToApprove: [A(S.PROYECTO_III)],
+		enrollRules: [{ type: 'minInYear', year: 3, count: 5, requiredStatus: 'regular' }],
+		approveRules: [{ type: 'minInYear', year: 3, count: 5, requiredStatus: 'regular' }]
+	},
+	{
+		id: S.TOPOGRAFIA,
+		year: 5,
+		semester: 1,
+		flexible: true,
+		name: 'TOPOGRAFÍA APLICADA',
+		oldName: 'TOPOGRAFÍA',
+		regimen: 'BIMESTRAL',
+		horas_lectivas: 4,
+		horas_IP: 25,
+		horas_TA: 25,
+		horas_TT: 50,
+		creditos: 2,
+		requiredToEnroll: [A(S.PROYECTO_III)],
+		requiredToApprove: [A(S.PROYECTO_III)]
+	},
+	{
+		id: S.OPTATIVA_II,
+		year: 5,
+		semester: 2,
+		flexible: true,
+		name: 'OPTATIVA ORIENTADA II',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 3,
+		horas_IP: 45,
+		horas_TA: 30,
+		horas_TT: 75,
+		creditos: 3,
+		requiredToEnroll: [A(S.PROYECTO_IV)],
+		requiredToApprove: [A(S.PROYECTO_IV)],
+		enrollRules: [{ type: 'minInYear', year: 4, count: 5, requiredStatus: 'regular' }],
+		approveRules: [{ type: 'minInYear', year: 4, count: 5, requiredStatus: 'regular' }]
+	},
+	{
+		id: S.PPS,
+		year: 5,
+		semester: 2,
+		flexible: true,
+		name: 'PRÁCTICA PROFESIONAL SUPERVISADA',
+		oldName: 'PRÁCTICA PROFESIONAL ASISTIDA',
+		regimen: 'SEMESTRAL',
+		horas_lectivas: 8,
+		horas_IP: 120,
+		horas_TA: 80,
+		horas_TT: 200,
+		creditos: 8,
+		requiredToEnroll: [],
+		requiredToApprove: [],
+		enrollRules: [{ type: 'allInYears', years: [1, 2, 3], requiredStatus: 'approved' }],
+		approveRules: [{ type: 'allInYears', years: [1, 2, 3], requiredStatus: 'approved' }]
+	},
+	{
+		id: S.TRABAJO_FINAL,
+		year: 5,
+		name: 'TRABAJO FINAL DE CARRERA ORIENTADO',
+		oldName: 'ARQUITECTURA V',
+		regimen: 'ANUAL',
+		horas_lectivas: 10,
+		horas_IP: 270,
+		horas_TA: 330,
+		horas_TT: 600,
+		creditos: 24,
+		requiredToEnroll: [
+			A(S.PROYECTO_IV),
+			A(S.INTERIOR_REHABILITACION),
+			A(S.URBANISTICO_TERRITORIAL),
+			A(S.PAISAJE)
+		],
+		requiredToApprove: [],
+		enrollRules: [{ type: 'minInYear', year: 4, count: 2, requiredStatus: 'regular' }],
+		approveRules: [{ type: 'allOthers', requiredStatus: 'approved' }]
+	}
+];
+
+export const YEARS = [1, 2, 3, 4, 5] as const;
+
+export type PlanName = 2026 | 2007;
+
+export const defaultPlans: Record<number, PlanName> = { 1: 2026, 2: 2026, 3: 2026, 4: 2026, 5: 2026 };
+
+export const defaultStatuses = (): Record<number, Status> =>
+	Object.fromEntries(subjects.map((s) => [s.id, 'normal'])) as Record<number, Status>;

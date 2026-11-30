@@ -23,7 +23,7 @@ body:not(.export-mode) {
 }
 
 #app {
-  max-width: 1280px;
+  max-width: 1600px;
   margin: 0 auto;
   text-align: center;
 }
@@ -35,18 +35,18 @@ button {
   overflow-wrap: break-word;
 }
 
-.export-mode #print-area .grid {
+.export-mode #print-area #years-grid {
   padding: 2rem;
   width: 1920px;
   background-color: white;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
 }
 
 .export-mode #print-area .print-hide {
   display: none !important;
 }
 
-.grid {
+#years-grid {
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;

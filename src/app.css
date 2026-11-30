@@ -1,0 +1,53 @@
+@import 'tailwindcss';
+:root {
+  font-family: system-ui, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  background-color: white;
+
+  color-scheme: light dark;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+body:not(.export-mode) {
+  overflow-x: hidden;
+}
+
+#app {
+  max-width: 1280px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  overflow-wrap: break-word;
+}
+
+.export-mode #print-area .grid {
+  padding: 2rem;
+  width: 1920px;
+  background-color: white;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+.export-mode #print-area .print-hide {
+  display: none !important;
+}
+
+.grid {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}

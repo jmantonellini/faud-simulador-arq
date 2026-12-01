@@ -116,19 +116,31 @@
 		return out;
 	}
 
-	type DisabledResult = { disabled: boolean; reason?: string };
+	type Blocked = { action: 'cursar' | 'aprobar'; items: string[] };
 
-	function isDisabled(subject: Subject): DisabledResult {
+	function blockedBy(subject: Subject): Blocked | null {
 		const status = statusOf(subject.id);
 		if (status === 'normal') {
-			const m = missing(subject, subject.requiredToEnroll, subject.enrollRules);
-			if (m.length) return { disabled: true, reason: `Para cursar falta: ${m.join(', ')}` };
+			const items = missing(subject, subject.requiredToEnroll, subject.enrollRules);
+			if (items.length) return { action: 'cursar', items };
 		}
 		if (status === 'regular') {
-			const m = missing(subject, subject.requiredToApprove, subject.approveRules);
-			if (m.length) return { disabled: true, reason: `Para aprobar falta: ${m.join(', ')}` };
+			const items = missing(subject, subject.requiredToApprove, subject.approveRules);
+			if (items.length) return { action: 'aprobar', items };
 		}
-		return { disabled: false };
+		return null;
+	}
+
+	// Materia inhabilitada que el usuario tocó: se muestra qué le falta.
+	let blockedModal = $state<{ name: string } & Blocked | null>(null);
+
+	function onCardClick(subject: Subject, plan: PlanName) {
+		const blocked = blockedBy(subject);
+		if (blocked) {
+			blockedModal = { name: prettyName(displayName(subject, plan)), ...blocked };
+		} else {
+			toggleStatus(subject.id);
+		}
 	}
 
 	// ───────── Vista ─────────
@@ -139,13 +151,6 @@
 		if (plan === 2007) return subject.oldName ?? subject.name;
 		return subject.name;
 	}
-
-	const regimenLabel: Record<Subject['regimen'], string> = {
-		SEMESTRAL: 'Semestral',
-		ANUAL: 'Anual',
-		BIMESTRAL: 'Bimestral',
-		MENSUAL: 'Mensual'
-	};
 
 	async function exportAsImage() {
 		const node = document.getElementById('print-area');
@@ -178,13 +183,12 @@
 </script>
 
 {#snippet card(subject: Subject, plan: PlanName)}
-	{@const { disabled, reason } = isDisabled(subject)}
+	{@const disabled = blockedBy(subject) !== null}
 	{@const status = statusOf(subject.id)}
 	{@const noEquivalent = plan === 2007 && !subject.oldName}
 	<button
-		onclick={() => toggleStatus(subject.id)}
-		{disabled}
-		title={reason ?? ''}
+		onclick={() => onCardClick(subject, plan)}
+		aria-disabled={disabled}
 		class="w-full h-full font-bold p-2 rounded text-gray-700 text-xs border-2 text-left hyphens-auto break-words hover:opacity-75 shadow-lg shadow-black/20 flex flex-col gap-1"
 		class:bg-red-200={disabled}
 		class:border-red-500={disabled}
@@ -201,12 +205,8 @@
 				Sin equivalente directo en el Plan 2007
 			</span>
 		{/if}
-		<span class="block text-[10px] font-normal text-gray-600">
-			{regimenLabel[subject.regimen]} · {subject.creditos} CRE{#if subject.flexible}
-				· 4º ó 5º año{/if}
-		</span>
-		{#if disabled && reason}
-			<span class="block text-[10px] font-semibold text-red-900">❗️ {reason}</span>
+		{#if subject.flexible}
+			<span class="block text-[10px] font-normal text-gray-600">Se cursa en 4º ó 5º año</span>
 		{/if}
 	</button>
 {/snippet}
@@ -225,7 +225,8 @@
 			/>
 			Cambiá el estado de las materias <b>haciendo click</b> en ellas. Con el botón
 			<b>"Plan"</b> de cada año podés ver la materia equivalente del Plan 2007.<br />
-			Podés completar cada año automáticamente con el botón <b>"Aprobar Año"</b>.
+			Podés completar cada año automáticamente con el botón <b>"Aprobar Año"</b>.<br />
+			Si una materia está <b>en rojo</b>, tocala para ver qué te falta para cursarla o aprobarla.
 		</p>
 	</div>
 
@@ -433,6 +434,51 @@
 					class="px-4 py-2 bg-[#224567] text-white rounded hover:opacity-75"
 				>
 					Cerrar
+				</button>
+			</div>
+		</div>
+	</div>
+{/if}
+
+{#if blockedModal}
+	<div
+		class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="blocked-title"
+		onclick={() => (blockedModal = null)}
+		onkeydown={(e: KeyboardEvent) => {
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				blockedModal = null;
+			}
+		}}
+		tabindex="0"
+	>
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<div
+			role="document"
+			class="bg-white p-6 rounded-lg shadow-lg max-w-md w-[90%] max-h-[90dvh] overflow-y-auto text-gray-600 text-start"
+			onclick={(e) => e.stopPropagation()}
+			onkeydown={(e: KeyboardEvent) => e.stopPropagation()}
+		>
+			<h2 id="blocked-title" class="font-bold text-center text-lg mb-1 text-red-800">
+				Todavía no podés {blockedModal.action} esta materia
+			</h2>
+			<p class="text-center text-sm font-semibold mb-3">{blockedModal.name}</p>
+			<p class="text-sm mb-2">Para {blockedModal.action}la necesitás:</p>
+			<ul class="list-disc pl-5 space-y-1 text-start text-sm">
+				{#each blockedModal.items as item (item)}
+					<li>{item}</li>
+				{/each}
+			</ul>
+			<p class="text-xs mt-3">(R) = regular · (A) = aprobada</p>
+			<div class="mt-4 flex justify-end">
+				<button
+					onclick={() => (blockedModal = null)}
+					class="px-4 py-2 bg-[#224567] text-white rounded hover:opacity-75"
+				>
+					Entendido
 				</button>
 			</div>
 		</div>

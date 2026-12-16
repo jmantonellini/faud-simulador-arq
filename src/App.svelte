@@ -154,7 +154,25 @@
 	// Materia inhabilitada que el usuario tocó: se muestra qué le falta.
 	let blockedModal = $state<{ name: string } & Blocked | null>(null);
 
-	function onCardClick(subject: Subject, plan: PlanName) {
+	// Dentro de un iframe con altura automática (WordPress), un modal centrado quedaría
+	// lejos de lo que el usuario está mirando: se lo ubica a la altura del botón tocado.
+	const embedded = typeof window !== 'undefined' && window.self !== window.top;
+	let anchorY = $state<number | null>(null);
+	let panelHeight = $state(0);
+	const panelTop = $derived(
+		anchorY === null
+			? null
+			: Math.max(16, Math.min(anchorY - panelHeight / 2, window.innerHeight - panelHeight - 16))
+	);
+
+	function anchorTo(e: Event) {
+		if (!embedded) return (anchorY = null);
+		const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		anchorY = rect.top + rect.height / 2;
+	}
+
+	function onCardClick(e: Event, subject: Subject, plan: PlanName) {
+		anchorTo(e);
 		const blocked = blockedBy(subject);
 		if (blocked) {
 			blockedModal = { name: prettyName(displayName(subject, plan)), ...blocked };
@@ -207,7 +225,7 @@
 	{@const status = statusOf(subject.id)}
 	{@const noEquivalent = plan === 2007 && !subject.oldName}
 	<button
-		onclick={() => onCardClick(subject, plan)}
+		onclick={(e) => onCardClick(e, subject, plan)}
 		aria-disabled={disabled}
 		class="w-full h-full font-bold p-2 rounded text-gray-700 text-xs border-2 text-left hyphens-auto break-words hover:opacity-75 shadow-lg shadow-black/20 flex flex-col gap-1"
 		class:bg-red-200={disabled}
@@ -231,7 +249,11 @@
 	</button>
 {/snippet}
 
-<main id="print-area" class="bg-white w-full flex flex-col items-center min-h-dvh pb-8">
+<main
+	id="print-area"
+	class="bg-white w-full flex flex-col items-center pb-8"
+	class:min-h-dvh={!embedded}
+>
 	<div class="w-full flex items-center justify-center h-fit bg-[#224567] mb-4 p-4">
 		<img src="logo-simulador-correlativas.png" alt="Logo FAUD" class="w-auto max-h-10 md:h-10" />
 	</div>
@@ -271,7 +293,10 @@
 				🔎 <span class="hidden lg:inline">Plan 2026</span>
 			</button>
 			<button
-				onclick={() => (modalVisible = true)}
+				onclick={(e) => {
+					anchorTo(e);
+					modalVisible = true;
+				}}
 				class="print-hide whitespace-nowrap text-sm px-4 py-2 text-white bg-[#224567] rounded hover:opacity-75"
 			>
 				ℹ️ <span class="hidden lg:inline">Normas</span>
@@ -397,7 +422,9 @@
 
 {#if modalVisible}
 	<div
-		class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center"
+		class="fixed inset-0 z-50 bg-black/50 flex justify-center"
+		class:items-center={panelTop === null}
+		class:items-start={panelTop !== null}
 		role="dialog"
 		aria-modal="true"
 		aria-labelledby="modal-title"
@@ -413,6 +440,8 @@
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<div
 			role="document"
+			bind:offsetHeight={panelHeight}
+			style:margin-top={panelTop === null ? null : `${panelTop}px`}
 			class="bg-white p-6 rounded-lg shadow-lg max-w-lg w-[90%] max-h-[90dvh] overflow-y-auto text-gray-600 text-start"
 			onclick={(e) => e.stopPropagation()}
 			onkeydown={(e: KeyboardEvent) => e.stopPropagation()}
@@ -468,7 +497,9 @@
 
 {#if blockedModal}
 	<div
-		class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center"
+		class="fixed inset-0 z-50 bg-black/50 flex justify-center"
+		class:items-center={panelTop === null}
+		class:items-start={panelTop !== null}
 		role="dialog"
 		aria-modal="true"
 		aria-labelledby="blocked-title"
@@ -484,6 +515,8 @@
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<div
 			role="document"
+			bind:offsetHeight={panelHeight}
+			style:margin-top={panelTop === null ? null : `${panelTop}px`}
 			class="bg-white p-6 rounded-lg shadow-lg max-w-md w-[90%] max-h-[90dvh] overflow-y-auto text-gray-600 text-start"
 			onclick={(e) => e.stopPropagation()}
 			onkeydown={(e: KeyboardEvent) => e.stopPropagation()}

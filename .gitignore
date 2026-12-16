@@ -23,3 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 .vercel
+
+# Archivos para enviar a la web de la facultad
+entrega-wordpress

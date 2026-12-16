@@ -6,6 +6,7 @@
 		YEARS,
 		defaultPlans,
 		defaultStatuses,
+		activeTransitionOverrides,
 		type PlanName,
 		type Requirement,
 		type Rule,
@@ -30,6 +31,11 @@
 	let modalVisible = $state(false);
 
 	const byId = new Map(subjects.map((s) => [s.id, s]));
+
+	// Correlatividades flexibilizadas de la transición que siguen vigentes este año.
+	// Vencen solas según la fecha (ver transitionOverrides en subjects.ts).
+	const transition = activeTransitionOverrides();
+	const transitionUntil = Math.max(0, ...[...transition.values()].map((o) => o.until));
 
 	const statusOf = (id: number): Status => statuses.value[id] ?? 'normal';
 
@@ -79,7 +85,9 @@
 		switch (rule.type) {
 			case 'minInYear': {
 				const excluded = new Set([subject.id, ...requirements.map((r) => r.subjectId)]);
-				const pool = subjects.filter((s) => s.year === rule.year && !excluded.has(s.id));
+				const pool = subjects.filter(
+					(s) => s.year === rule.year && !s.flexible && !excluded.has(s.id)
+				);
 				const ok = pool.filter((s) => meets(statusOf(s.id), required)).length;
 				return ok >= rule.count
 					? null
@@ -116,17 +124,29 @@
 		return out;
 	}
 
-	type Blocked = { action: 'cursar' | 'aprobar'; items: string[] };
+	type Blocked = { action: 'cursar' | 'aprobar'; items: string[]; transitionNote?: string };
 
 	function blockedBy(subject: Subject): Blocked | null {
 		const status = statusOf(subject.id);
+		const flex = transition.get(subject.id);
+		const enroll = flex?.requiredToEnroll ?? subject.requiredToEnroll;
+		const enrollRules = flex?.requiredToEnroll ? flex.enrollRules : subject.enrollRules;
+		const approve = flex?.requiredToApprove ?? subject.requiredToApprove;
+		const approveRules = flex?.requiredToApprove ? flex.approveRules : subject.approveRules;
+		const flexApplies = (part: 'enroll' | 'approve') =>
+			part === 'enroll' ? !!flex?.requiredToEnroll : !!flex?.requiredToApprove;
+		const note = (part: 'enroll' | 'approve') =>
+			flex && flexApplies(part)
+				? `Correlatividad flexibilizada por la transición al Plan 2026 (vigente hasta ${flex.until}).${flex.note ? ' ' + flex.note : ''}`
+				: undefined;
+
 		if (status === 'normal') {
-			const items = missing(subject, subject.requiredToEnroll, subject.enrollRules);
-			if (items.length) return { action: 'cursar', items };
+			const items = missing(subject, enroll, enrollRules);
+			if (items.length) return { action: 'cursar', items, transitionNote: note('enroll') };
 		}
 		if (status === 'regular') {
-			const items = missing(subject, subject.requiredToApprove, subject.approveRules);
-			if (items.length) return { action: 'aprobar', items };
+			const items = missing(subject, approve, approveRules);
+			if (items.length) return { action: 'aprobar', items, transitionNote: note('approve') };
 		}
 		return null;
 	}
@@ -423,8 +443,14 @@
 				<li>
 					<strong>Transición:</strong> el Plan 2026 se implementa en 2027 (1º y 2º año) y en 2028
 					(3º a 5º año). En 2027–2029 rigen correlatividades flexibilizadas para algunas materias
-					(ver el documento de Correlatividades). Los estudiantes del Plan 2007 migran al nuevo
-					plan según la tabla de Equivalencias.
+					(ver el documento de Correlatividades).
+					{#if transitionUntil}
+						<strong>El simulador ya las aplica</strong> y vuelve solo al régimen definitivo cuando
+						vencen (2º año: fin de 2028; 3º y 5º año: fin de 2029).
+					{:else}
+						Ese período ya terminó: el simulador usa el régimen definitivo.
+					{/if}
+					Los estudiantes del Plan 2007 migran al nuevo plan según la tabla de Equivalencias.
 				</li>
 			</ul>
 			<p class="text-xs mt-3">(R) = regular · (A) = aprobada</p>
@@ -472,6 +498,11 @@
 					<li>{item}</li>
 				{/each}
 			</ul>
+			{#if blockedModal.transitionNote}
+				<p class="text-xs mt-3 p-2 rounded bg-purple-50 border border-purple-300 text-purple-800">
+					{blockedModal.transitionNote}
+				</p>
+			{/if}
 			<p class="text-xs mt-3">(R) = regular · (A) = aprobada</p>
 			<div class="mt-4 flex justify-end">
 				<button

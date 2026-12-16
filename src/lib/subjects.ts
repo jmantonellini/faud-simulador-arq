@@ -810,3 +810,77 @@ export const defaultPlans: Record<number, PlanName> = { 1: 2026, 2: 2026, 3: 202
 
 export const defaultStatuses = (): Record<number, Status> =>
 	Object.fromEntries(subjects.map((s) => [s.id, 'normal'])) as Record<number, Status>;
+
+// ───────── Flexibilización de correlatividades para la transición ─────────
+// IF-2026-00897980-UNC-SA#FAUD, "Flexibilización de correlatividades para la transición".
+// Mientras está vigente (hasta el 31 de diciembre de `until`), reemplaza las
+// correlatividades indicadas de la materia. Cuando vence, el simulador vuelve
+// solo al régimen definitivo: no hace falta tocar el código.
+
+export type TransitionOverride = {
+	subjectId: number;
+	/** Último año (inclusive) en que rige la flexibilización. */
+	until: number;
+	requiredToEnroll?: Requirement[];
+	requiredToApprove?: Requirement[];
+	enrollRules?: Rule[];
+	approveRules?: Rule[];
+	/** Aclaración que se muestra al usuario. */
+	note?: string;
+};
+
+export const transitionOverrides: TransitionOverride[] = [
+	// En 2027 y 2028, para cursar y aprobar en SEGUNDO año
+	{
+		subjectId: S.MORFOLOGIA_URBANA,
+		until: 2028,
+		requiredToEnroll: [R(S.MORFOLOGIA_ARQ), A(S.PROYECTO_I)],
+		requiredToApprove: [A(S.MORFOLOGIA_ARQ), A(S.PROYECTO_I)]
+	},
+	{
+		subjectId: S.PROYECTO_II,
+		until: 2028,
+		requiredToEnroll: [A(S.PROYECTO_I), A(S.RECURSOS_GRAFICOS), R(S.INTRO_TECNOLOGIA)],
+		requiredToApprove: [A(S.PROYECTO_I), A(S.RECURSOS_GRAFICOS), R(S.INTRO_TECNOLOGIA)]
+	},
+	// En 2028 y 2029, para cursar y aprobar en TERCER año
+	{
+		subjectId: S.INTERIOR_REHABILITACION,
+		until: 2029,
+		requiredToEnroll: [A(S.PROYECTO_II), R(S.CONSTRUCCIONES_TRAD)],
+		requiredToApprove: [A(S.PROYECTO_II), R(S.CONSTRUCCIONES_TRAD)]
+	},
+	{
+		subjectId: S.CONSTRUCCIONES_EVOL,
+		until: 2029,
+		requiredToEnroll: [R(S.CONSTRUCCIONES_TRAD), A(S.PROYECTO_II)],
+		requiredToApprove: [A(S.CONSTRUCCIONES_TRAD), A(S.PROYECTO_II)]
+	},
+	{
+		subjectId: S.PROYECTO_III,
+		until: 2029,
+		requiredToEnroll: [A(S.PROYECTO_II), R(S.CONSTRUCCIONES_TRAD)],
+		requiredToApprove: [A(S.PROYECTO_II), R(S.CONSTRUCCIONES_TRAD)]
+	},
+	// En 2028 y 2029, para cursar en QUINTO año
+	{
+		subjectId: S.TRABAJO_FINAL,
+		until: 2029,
+		requiredToEnroll: [A(S.PROYECTO_IV), A(S.PAISAJE), A(S.PROYECTO_URBANISTICO)],
+		enrollRules: [{ type: 'minInYear', year: 5, count: 3, requiredStatus: 'regular' }],
+		note: 'Topografía Aplicada, Diseño Estructural de Grandes Luces y Arquitectura de Interior y Rehabilitación se pueden cursar en paralelo.'
+	}
+];
+
+/** Año que usa el simulador. Se puede forzar con ?anio=2030 en la URL para probar. */
+export function currentYear(): number {
+	if (typeof window !== 'undefined') {
+		const forced = Number(new URLSearchParams(window.location.search).get('anio'));
+		if (Number.isInteger(forced) && forced > 2000) return forced;
+	}
+	return new Date().getFullYear();
+}
+
+export function activeTransitionOverrides(year = currentYear()): Map<number, TransitionOverride> {
+	return new Map(transitionOverrides.filter((o) => year <= o.until).map((o) => [o.subjectId, o]));
+}

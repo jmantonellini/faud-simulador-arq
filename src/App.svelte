@@ -85,9 +85,11 @@
 		switch (rule.type) {
 			case 'minInYear': {
 				const excluded = new Set([subject.id, ...requirements.map((r) => r.subjectId)]);
-				const pool = subjects.filter(
-					(s) => s.year === rule.year && !s.flexible && !excluded.has(s.id)
-				);
+				// Las materias de "4º ó 5º año" (Optativas, PPS, Topografía) cuentan tanto
+				// para 4º como para 5º año.
+				const inYear = (s: Subject) =>
+					s.flexible ? rule.year === 4 || rule.year === 5 : s.year === rule.year;
+				const pool = subjects.filter((s) => inYear(s) && !excluded.has(s.id));
 				const ok = pool.filter((s) => meets(statusOf(s.id), required)).length;
 				return ok >= rule.count
 					? null
